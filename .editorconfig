@@ -1,0 +1,15 @@
+root = true
+
+[*]
+indent_style = space
+indent_size = 4
+end_of_line = lf
+insert_final_newline = true
+charset = utf-8
+
+[*.{json,yml,yaml,props,csproj,slnx}]
+indent_size = 2
+
+# EF Core writes these.
+[**/Data/Migrations/*.cs]
+generated_code = true

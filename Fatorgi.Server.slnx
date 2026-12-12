@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Fatorgi.Api/Fatorgi.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Fatorgi.Api.Tests/Fatorgi.Api.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Fatorgi.Migrate/Fatorgi.Migrate.csproj" />
+  </Folder>
+</Solution>

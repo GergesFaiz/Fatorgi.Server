@@ -1,0 +1,38 @@
+# Local run: docker compose up --build   (API on http://localhost:8080, docs at /openapi/v1.json)
+# Secrets come from .env (git-ignored): JWT_SIGNING_KEY, LICENSE_PRIVATE_KEY, and optionally SMTP_* / PAYMOB_*.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: fatorgi
+      POSTGRES_USER: fatorgi
+      POSTGRES_PASSWORD: fatorgi
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fatorgi"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["8080:8080"]
+    environment:
+      ConnectionStrings__Fatorgi: Host=db;Database=fatorgi;Username=fatorgi;Password=fatorgi
+      Database__MigrateOnStartup: "true"
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?set JWT_SIGNING_KEY in .env}
+      License__PrivateKey: ${LICENSE_PRIVATE_KEY:?set LICENSE_PRIVATE_KEY in .env}
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__User: ${SMTP_USER:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Paymob__SecretKey: ${PAYMOB_SECRET_KEY:-}
+      Paymob__PublicKey: ${PAYMOB_PUBLIC_KEY:-}
+      Paymob__HmacSecret: ${PAYMOB_HMAC_SECRET:-}
+      Paymob__IntegrationIds: ${PAYMOB_INTEGRATION_IDS:-}
+      Paymob__PublicBaseUrl: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      Sentry__Dsn: ${SENTRY_DSN:-}
+
+volumes:
+  pgdata:

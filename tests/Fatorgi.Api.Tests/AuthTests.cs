@@ -137,6 +137,22 @@ public sealed class AuthTests(TestHost host) : IClassFixture<TestHost>
     }
 
     [Fact]
+    public async Task Asking_for_a_password_reset_twice_never_tells_who_has_an_account()
+    {
+        var (_, _, email) = await host.NewOwnerAsync();
+        var client = host.CreateClient();
+        foreach (var address in new[] { email, "nobody@example.com" })
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                var answer = await client.PostAsJsonAsync("/api/v1/auth/password-reset", new { email = address });
+                Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+                Assert.Equal("code_sent", (await TestHost.ReadAsync(answer)).GetProperty("status").GetString());
+            }
+        }
+    }
+
+    [Fact]
     public async Task Calls_without_a_token_are_refused()
     {
         var response = await host.CreateClient().GetAsync("/api/v1/me/profile");

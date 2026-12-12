@@ -110,16 +110,14 @@ public static class AuthEndpoints
             return Results.Ok(await tokens.IssueAsync(user, ct));
         }).Requires(Need.Active);
 
-        // Always answers code_sent, so it does not tell who has an account.
+        // Always answers code_sent, so it does not tell who has an account: also when a code went out less than a
+        // minute ago, which only happens to a real account. That code still works.
         auth.MapPost("/password-reset", async (ResetRequest body, UserManager<AppUser> users, CodeService codes,
             CancellationToken ct) =>
         {
             var email = Rules.NormalizeEmail(body.Email);
             var user = await users.FindByEmailAsync(email);
-            if (user is not null && user.DeletedAt is null && await codes.SendAsync(email, ct) == CodeResult.RateLimited)
-            {
-                return ApiError.TooMany();
-            }
+            if (user is not null && user.DeletedAt is null) await codes.SendAsync(email, ct);
             return Results.Ok(new { status = "code_sent" });
         });
 

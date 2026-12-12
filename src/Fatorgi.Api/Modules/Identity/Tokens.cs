@@ -32,6 +32,9 @@ public sealed class JwtOptions
 
 public sealed record TokenPair(string AccessToken, string RefreshToken, int ExpiresIn, Guid UserId);
 
+/// <summary>What a refresh gave: new tokens, or neither them nor a ban when only the session is over.</summary>
+public readonly record struct RefreshResult(TokenPair? Pair, bool Banned = false);
+
 /// <summary>Short access tokens and rotating refresh tokens. Reusing a rotated refresh token revokes its whole family.</summary>
 public sealed class TokenService(FatorgiDb db, IOptions<JwtOptions> options, TimeProvider clock)
 {
@@ -45,28 +48,30 @@ public sealed class TokenService(FatorgiDb db, IOptions<JwtOptions> options, Tim
         return pair;
     }
 
-    /// <summary>Null when the token is unknown, expired or revoked.</summary>
-    public async Task<TokenPair?> RefreshAsync(string refreshToken, CancellationToken ct)
+    /// <summary>No pair when the token is unknown, expired or revoked. A ban revokes the tokens too, so it is checked
+    /// first: the app must tell "disabled" from "sign in again".</summary>
+    public async Task<RefreshResult> RefreshAsync(string refreshToken, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var hash = Hash(refreshToken);
         var stored = await db.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
-        if (stored is null) return null;
+        if (stored is null) return default;
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == stored.UserId, ct);
+        var banned = user is null || user.DeletedAt is not null || user.IsBanned(now);
         if (stored.RevokedAt is not null)
         {
             // An old token came back: someone else may hold the family. End it.
             await RevokeFamilyAsync(stored.FamilyId, ct);
-            return null;
+            return new RefreshResult(null, banned);
         }
-        if (stored.ExpiresAt <= now) return null;
-
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == stored.UserId, ct);
-        if (user is null || user.DeletedAt is not null || user.IsBanned(now)) return null;
+        if (banned) return new RefreshResult(null, Banned: true);
+        if (stored.ExpiresAt <= now) return default;
 
         stored.RevokedAt = now;
         var pair = await NewPairAsync(stored.UserId, stored.FamilyId, ct);
         await db.SaveChangesAsync(ct);
-        return pair;
+        return new RefreshResult(pair);
     }
 
     public async Task SignOutAsync(string refreshToken, CancellationToken ct)

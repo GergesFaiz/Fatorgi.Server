@@ -86,9 +86,12 @@ public static class AuthEndpoints
         });
 
         auth.MapPost("/refresh", async (RefreshRequest body, TokenService tokens, CancellationToken ct) =>
-            await tokens.RefreshAsync(body.RefreshToken ?? "", ct) is { } pair
-                ? Results.Ok(pair)
-                : ApiError.Unauthorized("invalid_refresh_token"));
+            await tokens.RefreshAsync(body.RefreshToken ?? "", ct) switch
+            {
+                { Pair: { } pair } => Results.Ok(pair),
+                { Banned: true } => ApiError.Forbidden(AccountStatus.Banned),
+                _ => ApiError.Unauthorized("invalid_refresh_token"),
+            });
 
         auth.MapPost("/sign-out", async (RefreshRequest body, TokenService tokens, CancellationToken ct) =>
         {

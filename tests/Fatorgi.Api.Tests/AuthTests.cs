@@ -113,6 +113,30 @@ public sealed class AuthTests(TestHost host) : IClassFixture<TestHost>
     }
 
     [Fact]
+    public async Task A_refused_refresh_tells_a_ban_from_a_session_that_is_over()
+    {
+        var (_, _, email) = await host.NewOwnerAsync();
+        var client = host.CreateClient();
+        async Task<string?> SignInAsync() => (await TestHost.ReadAsync(await client.PostAsJsonAsync(
+            "/api/v1/auth/sign-in", new { email, password = "owner-password" }))).GetProperty("refresh_token").GetString();
+        async Task<string> RefusalAsync(string? token) => await TestHost.ErrorAsync(
+            await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refresh_token = token }));
+
+        var over = await SignInAsync();
+        await client.PostAsJsonAsync("/api/v1/auth/sign-out", new { refresh_token = over });
+        Assert.Equal("invalid_refresh_token", await RefusalAsync(over));
+
+        var banned = await SignInAsync();
+        await host.WithDbAsync(async db =>
+        {
+            var user = await db.Users.FirstAsync(u => u.Email == email);
+            user.LockoutEnd = DateTimeOffset.UtcNow.AddYears(1);
+            await db.SaveChangesAsync();
+        });
+        Assert.Equal("banned", await RefusalAsync(banned));
+    }
+
+    [Fact]
     public async Task Calls_without_a_token_are_refused()
     {
         var response = await host.CreateClient().GetAsync("/api/v1/me/profile");

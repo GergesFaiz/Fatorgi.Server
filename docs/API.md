@@ -10,7 +10,7 @@ Authenticated calls send `Authorization: Bearer <access_token>`.
 | `auth.verifyOtp(email, token, type: email)` | `POST /api/v1/auth/verify {email, code}` → tokens |
 | `auth.updateUser(password)` after sign-up | `POST /api/v1/auth/password {password}` → new tokens (other sessions end) |
 | `auth.signInWithPassword` | `POST /api/v1/auth/sign-in {email, password}` → tokens |
-| Session refresh (automatic in supabase-dart) | `POST /api/v1/auth/refresh {refresh_token}`; each refresh token works once |
+| Session refresh (automatic in supabase-dart) | `POST /api/v1/auth/refresh {refresh_token}`; each refresh token works once. Refused with 403 `banned` (disabled or deleted account) or 401 `invalid_refresh_token` (sign in again) |
 | `auth.signOut` | `POST /api/v1/auth/sign-out {refresh_token}` |
 | `auth.resetPasswordForEmail` | `POST /api/v1/auth/password-reset {email}` then `/password-reset/confirm {email, code, password}` |
 | `rpc my_account_status` | `GET /api/v1/me/status` → `{status: active|banned|expired|deleted}` |

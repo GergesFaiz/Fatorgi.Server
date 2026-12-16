@@ -7,3 +7,4 @@ TestResults/
 appsettings.*.local.json
 .env
 secrets/
+backups/

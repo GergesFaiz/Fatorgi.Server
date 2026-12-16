@@ -6,7 +6,7 @@ shop: new app versions talk to the new server, old ones keep talking to Supabase
 server did (later end dates win, re-hashed passwords and new bans are kept).
 
 1. **Host in Egypt.** Postgres with daily backups and point-in-time recovery, the API container
-   behind HTTPS. Set the secrets in the README, using the same `LICENSE_PRIVATE_KEY` as Supabase.
+   behind HTTPS (`docs/DEPLOY.md`). Use the same `LICENSE_PRIVATE_KEY` as Supabase.
 2. **First copy.** `dotnet run --project tools/Fatorgi.Migrate -- "<supabase>" "<new>" --dry-run`, then
    without `--dry-run`. Sign in on a test device with a real account: same password, same device
    code, same subscription end.

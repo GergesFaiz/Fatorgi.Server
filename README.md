@@ -13,6 +13,8 @@ cp .env.example .env            # then fill JWT_SIGNING_KEY and LICENSE_PRIVATE_
 docker compose up --build       # API on http://localhost:8080, OpenAPI at /openapi/v1.json
 ```
 
+Production (one server in Egypt, HTTPS, daily backups): `docs/DEPLOY.md`.
+
 Without Docker: Postgres running locally, then
 
 ```bash

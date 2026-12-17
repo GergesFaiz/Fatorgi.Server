@@ -28,6 +28,9 @@ public sealed class PaymobOptions
     /// <summary>This server's public address, for Paymob's callbacks.</summary>
     public string PublicBaseUrl { get; set; } = "";
 
+    public bool Configured =>
+        (SecretKey.Length > 0 || (ApiKey.Length > 0 && IframeId.Length > 0)) && Integrations().Length > 0;
+
     public int[] Integrations() => IntegrationIds
         .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
         .Select(s => int.TryParse(s, CultureInfo.InvariantCulture, out var n) ? n : 0)

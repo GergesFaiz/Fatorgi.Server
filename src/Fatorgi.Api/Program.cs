@@ -81,13 +81,22 @@ builder.Services.AddScoped<AccessControl>();
 builder.Services.AddScoped<Subscriptions>();
 builder.Services.AddSingleton<LicenseSigner>();
 builder.Services.AddHttpClient<PaymobClient>(c => c.BaseAddress = new Uri("https://accept.paymob.com"));
-if (string.IsNullOrEmpty(builder.Configuration["Smtp:Host"]))
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.Section));
+builder.Services.AddSingleton<RecentCodes>();
+if (!string.IsNullOrEmpty(builder.Configuration["Smtp:Host"]))
+{
+    builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+}
+else if (builder.Environment.IsDevelopment()
+    || builder.Configuration.GetSection(EmailOptions.Section).Get<EmailOptions>() is { Logs: true })
 {
     builder.Services.AddSingleton<IEmailSender, LogEmailSender>();
 }
 else
 {
-    builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+    // Without mail nobody could sign up; say so now instead of failing at every sign-up.
+    throw new InvalidOperationException(
+        "Set Smtp:Host, or Email:Mode=Log on a test server (codes then go to the log, not to email).");
 }
 
 builder.Services.AddRateLimiter(o =>
@@ -129,6 +138,7 @@ app.MapStaff();
 app.MapLicensing();
 app.MapBilling();
 app.MapAdmin();
+app.MapTestCodes();
 
 await app.RunAsync();
 

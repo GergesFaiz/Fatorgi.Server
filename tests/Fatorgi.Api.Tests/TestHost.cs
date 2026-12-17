@@ -34,7 +34,7 @@ public sealed class FakeEmail : IEmailSender
 /// The real app on a fresh Postgres database per test class. Set FATORGI_TEST_DB to a server
 /// connection string (default: local postgres/pg).
 /// </summary>
-public sealed class TestHost : WebApplicationFactory<Program>, IAsyncLifetime
+public class TestHost : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string HmacSecret = "test-hmac-secret";
 
@@ -66,11 +66,23 @@ public sealed class TestHost : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Paymob:HmacSecret", HmacSecret);
         // Tests sign in many times from one address.
         builder.UseSetting("RateLimit:AuthPerMinute", "100000");
-        builder.ConfigureServices(services =>
+        if (UsesFakeEmail)
         {
-            services.RemoveAll<IEmailSender>();
-            services.AddSingleton<IEmailSender>(Email);
-        });
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IEmailSender>();
+                services.AddSingleton<IEmailSender>(Email);
+            });
+        }
+        Configure(builder);
+    }
+
+    /// <summary>False: the server picks its own email sender, as in production.</summary>
+    protected virtual bool UsesFakeEmail => true;
+
+    /// <summary>More settings for a host that runs differently.</summary>
+    protected virtual void Configure(IWebHostBuilder builder)
+    {
     }
 
     public async Task InitializeAsync()

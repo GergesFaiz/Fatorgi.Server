@@ -31,8 +31,10 @@ public static partial class BillingEndpoints
 
         // Only the shop's owner pays, and only for a plan on sale. An expired shop can still pay.
         billing.MapPost("/payments", async (StartPaymentRequest body, HttpContext http, FatorgiDb db, PaymobClient paymob,
-            TimeProvider clock, CancellationToken ct) =>
+            IOptions<PaymobOptions> options, TimeProvider clock, CancellationToken ct) =>
         {
+            // A server with no Paymob keys (a test server) takes manual payments only.
+            if (!options.Value.Configured) return ApiError.Of("billing_not_configured", StatusCodes.Status503ServiceUnavailable);
             var caller = await http.CallerAsync();
             if (caller.Status is AccountStatus.Banned or AccountStatus.Deleted) return ApiError.Forbidden(caller.Status);
             var planCode = body.PlanCode ?? "";

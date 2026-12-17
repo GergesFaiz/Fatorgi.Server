@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
@@ -15,13 +16,34 @@ public sealed class SmtpOptions
 {
     public const string Section = "Smtp";
 
-    /// <summary>Empty: codes are written to the log instead (development only).</summary>
+    /// <summary>Empty: no mail is sent; see <see cref="EmailOptions"/>.</summary>
     public string Host { get; set; } = "";
 
     public int Port { get; set; } = 587;
     public string User { get; set; } = "";
     public string Password { get; set; } = "";
     public string From { get; set; } = "Fatorgi <no-reply@fatorgi.app>";
+}
+
+/// <summary>
+/// What happens to codes when no SMTP server is set. Development always logs them. Elsewhere the
+/// server refuses to start, unless Mode is "Log": a test server with no mail (MonsterASP free).
+/// </summary>
+public sealed class EmailOptions
+{
+    public const string Section = "Email";
+    public const string LogMode = "Log";
+
+    public string Mode { get; set; } = "";
+
+    /// <summary>
+    /// With Mode "Log": a secret of 16+ characters that turns on POST /api/v1/test/last-code, so a
+    /// tester can read the code without the server's log. Empty: the endpoint does not exist.
+    /// </summary>
+    public string TestKey { get; set; } = "";
+
+    public bool Logs => string.Equals(Mode, LogMode, StringComparison.OrdinalIgnoreCase);
+    public bool TestEndpoint => Logs && TestKey.Length >= 16;
 }
 
 public sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSender
@@ -47,14 +69,52 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSende
     }
 }
 
-public sealed partial class LogEmailSender(ILogger<LogEmailSender> log) : IEmailSender
+/// <summary>The last code sent to each address, kept in memory for the test endpoint.</summary>
+public sealed class RecentCodes
+{
+    private const int Max = 1000;
+    private readonly ConcurrentDictionary<string, string> _codes = new(StringComparer.OrdinalIgnoreCase);
+
+    public void Add(string email, string code)
+    {
+        if (_codes.Count >= Max) _codes.Clear();
+        _codes[email.Trim()] = code;
+    }
+
+    public string? Of(string email) => _codes.TryGetValue(email.Trim(), out var code) ? code : null;
+}
+
+public sealed partial class LogEmailSender(ILogger<LogEmailSender> log, RecentCodes recent) : IEmailSender
 {
     public Task SendCodeAsync(string email, string code, CancellationToken ct)
     {
+        recent.Add(email, code);
         Logged(log, email, code);
         return Task.CompletedTask;
     }
 
-    [LoggerMessage(LogLevel.Warning, "SMTP is not configured; code for {Email} is {Code}")]
+    [LoggerMessage(LogLevel.Warning, "No SMTP (test mode): code for {Email} is {Code}")]
     private static partial void Logged(ILogger logger, string email, string code);
+}
+
+public static class TestCodeEndpoints
+{
+    public sealed record LastCodeRequest(string? Email);
+
+    /// <summary>Test servers only (Email:Mode=Log with Email:TestKey): the last code sent to an address.</summary>
+    public static void MapTestCodes(this IEndpointRouteBuilder app)
+    {
+        var options = app.ServiceProvider.GetRequiredService<IOptions<EmailOptions>>().Value;
+        if (!options.TestEndpoint) return;
+        var expected = System.Text.Encoding.UTF8.GetBytes(options.TestKey);
+        app.MapPost("/api/v1/test/last-code", (LastCodeRequest body, HttpRequest request, RecentCodes recent) =>
+        {
+            var given = System.Text.Encoding.UTF8.GetBytes(request.Headers["X-Test-Key"].ToString());
+            if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(given, expected))
+            {
+                return Results.Unauthorized();
+            }
+            return recent.Of(body.Email ?? "") is { } code ? Results.Ok(new { code }) : Results.NotFound();
+        }).RequireRateLimiting(AuthEndpoints.RateLimitPolicy).ExcludeFromDescription();
+    }
 }
